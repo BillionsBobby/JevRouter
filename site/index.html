@@ -84,8 +84,15 @@
     }
     .github:hover, .github:focus-visible { color: var(--pink); transform: translateY(-1px); }
     .github svg { width: 18px; height: 18px; fill: currentColor; }
-    .github-stars { font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .github-stars img { display: block; }
+    .github-stars:not([hidden]) {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 14px;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .github-stars::before { content: "★"; color: #ffd54a; font-size: 16px; line-height: 1; }
     .build-link { color: var(--muted); font: 11px var(--mono); letter-spacing: .02em; text-decoration: none; transition: color .2s ease; }
     .build-link span { color: var(--pink); font-size: 16px; margin-left: 5px; }
     .build-link:hover, .build-link:focus-visible { color: var(--ink); }
@@ -396,33 +403,34 @@
     });
   </script>
   <script>
-    async function showGitHubStars() {
-      const stars = document.querySelector('[data-github-stars]');
-      try {
-        const response = await fetch('https://api.github.com/repos/BillionsBobby/JevRouter', {
-          signal: AbortSignal.timeout(2500)
-        });
-        if (!response.ok) throw new Error('GitHub repository request failed');
-        const { stargazers_count: count } = await response.json();
-        if (!Number.isSafeInteger(count) || count < 0) throw new Error('Invalid GitHub star count');
+    async function fetchStarData(url) {
+      const response = await fetch(url, { signal: AbortSignal.timeout(2500) });
+      if (!response.ok) throw new Error('GitHub star count request failed');
+      return response.json();
+    }
 
-        const formattedCount = count.toLocaleString('en-US');
-        stars.textContent = `★ ${formattedCount}`;
-        stars.closest('a').setAttribute('aria-label', `Open JevRouter on GitHub (${formattedCount} stars)`);
-        stars.hidden = false;
+    async function getGitHubStars() {
+      try {
+        const { stargazers_count: count } = await fetchStarData('https://api.github.com/repos/BillionsBobby/JevRouter');
+        if (!Number.isSafeInteger(count) || count < 0) throw new Error('Invalid GitHub star count');
+        return count.toLocaleString('en-US');
       } catch {
-        const badge = new Image();
-        badge.alt = '';
-        badge.height = 20;
-        badge.referrerPolicy = 'no-referrer';
-        badge.onload = () => {
-          stars.append(badge);
-          stars.hidden = false;
-        };
-        badge.src = 'https://img.shields.io/github/stars/BillionsBobby/JevRouter?style=flat&label=%E2%98%85&labelColor=262135&color=262135';
+        const { message } = await fetchStarData('https://img.shields.io/github/stars/BillionsBobby/JevRouter.json?style=flat-square');
+        if (typeof message !== 'string' || !/^\d+(?:[.,]\d+)*[kMGTPE]?$/i.test(message)) {
+          throw new Error('Invalid cached GitHub star count');
+        }
+        return message;
       }
     }
-    showGitHubStars();
+
+    getGitHubStars().then((count) => {
+      const stars = document.querySelector('[data-github-stars]');
+      stars.textContent = count;
+      stars.closest('a').setAttribute('aria-label', `Open JevRouter on GitHub (${count} stars)`);
+      stars.hidden = false;
+    }, () => {
+      // The GitHub link remains available if neither source returns a count.
+    });
   </script>
 </body>
 </html>
