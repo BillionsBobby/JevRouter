@@ -92,7 +92,14 @@
       font-variant-numeric: tabular-nums;
       white-space: nowrap;
     }
-    .github-stars::before { content: "★"; color: #ffd54a; font-size: 16px; line-height: 1; }
+    .github-stars::after {
+      content: "";
+      flex: none;
+      width: 1em;
+      height: 1em;
+      background: #ffd54a;
+      clip-path: polygon(50% 0%, 61% 34%, 98% 36%, 69% 59%, 79% 96%, 50% 74%, 21% 96%, 31% 59%, 2% 36%, 39% 34%);
+    }
     .build-link { color: var(--muted); font: 11px var(--mono); letter-spacing: .02em; text-decoration: none; transition: color .2s ease; }
     .build-link span { color: var(--pink); font-size: 16px; margin-left: 5px; }
     .build-link:hover, .build-link:focus-visible { color: var(--ink); }
