@@ -94,6 +94,52 @@ const planResult = await plan({ request, candidates: agentTools }, { steps: 3, m
 
 Try everything offline with the labelled demo provider (`--provider demo`) — no key required.
 
+### Using a Jev-compatible endpoint: Decision Models
+
+`HttpJevProvider` accepts a complete endpoint URL, so you can use
+[Decision Models](https://decisionmodels.io/docs/quickstart) ([llms.txt](https://decisionmodels.io/llms.txt)) without changing the provider implementation.
+Set `DECISION_MODELS_API_KEY` in your environment, then pass it explicitly:
+
+```ts
+import { HttpJevProvider, getNoulAnswer } from "jevrouter";
+
+const apiKey = process.env.DECISION_MODELS_API_KEY;
+if (!apiKey) throw new Error("Set DECISION_MODELS_API_KEY");
+
+const provider = new HttpJevProvider({
+  endpoint: "https://api.decisionmodels.io/v1/systemone",
+  apiKey,
+  model: "s1-fast", // or "s1-pro"
+});
+
+const raw = await provider.decide({
+  state: "Printer on floor 2 is offline again.",
+  candidates: [],
+  questions: {
+    is_urgent: { type: "noul", instructions: "Does this convey urgency?" },
+  },
+});
+console.log(getNoulAnswer(raw, "is_urgent").noul);
+```
+
+Limits that matter for `route` and `plan` with this endpoint (live values:
+[`GET /v1/models`](https://api.decisionmodels.io/v1/models), [API limits](https://decisionmodels.io/docs/api)):
+
+- **Questions per request:** `s1-fast` accepts one, `s1-pro` up to three. Batch mode sends one Choice question
+  per step in a single request and defaults to three steps, so with `s1-fast` use `steps: 1` in batch mode, or
+  serial mode for a multi-step plan. `s1-pro` fits the default three batch steps. JevRouter does not split
+  oversized batches for this endpoint.
+- **Options per Choice question:** the API requires at least two options in every Choice question JevRouter
+  sends, and accepts at most 16 with `s1-fast` and at most 64 with `s1-pro`.
+  - *Ungrouped plans* (no `group_by`): each candidate becomes one option, so pass at least two candidates. `route`
+    sends all candidates in its first Choice question before narrowing, so keep the full list within the cap
+    (16 for `s1-fast`, 64 for `s1-pro`).
+  - *Grouped plans* (`group_by: "server"` or `"type"`): the limits apply per stage. The coarse question has one
+    option per group, and the final question has one option per tool in the winning group. So every stage needs
+    at least two groups and at least two tools in each group (for example, two tools of the same type with
+    `group_by: "type"` produce a coarse question with only one option), and neither stage may exceed the cap.
+- The Noul example above needs no candidates.
+
 ## Cookbook
 
 Task-oriented recipes, each with exact commands and expected output:
