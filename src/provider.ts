@@ -93,9 +93,17 @@ export function validateEndpoint(endpoint: string): string {
   throw new Error(`Insecure Jev endpoint rejected: "${endpoint}". Configured endpoints must use HTTPS to safeguard credentials, unless connecting to loopback (localhost, 127.0.0.1, [::1]).`);
 }
 
+export function normalizeEndpointCacheIdentity(endpoint: string): string {
+  const url = new URL(endpoint);
+  // Strip credentials and fragments so cache keys remain non-secret and deterministic.
+  const pathname = url.pathname.replace(/\/+$/, "") || "/";
+  return `${url.origin}${pathname}${url.search}`;
+}
+
 export class HttpJevProvider implements JevProvider {
   readonly name = "typesafe";
   readonly model: string;
+  readonly cacheIdentity: string;
   private readonly endpoint: string;
   private readonly timeoutMs: number;
 
@@ -103,6 +111,7 @@ export class HttpJevProvider implements JevProvider {
     this.endpoint = validateEndpoint(options.endpoint ?? "https://api.typesafe.ai/v1/systemone");
     this.model = options.model ?? "jev-latest";
     this.timeoutMs = options.timeoutMs ?? 15_000;
+    this.cacheIdentity = `${this.name}:${normalizeEndpointCacheIdentity(this.endpoint)}`;
   }
 
   async decide(request: JevRouteRequest): Promise<JevRawResponse> {
@@ -143,6 +152,7 @@ export class HttpJevProvider implements JevProvider {
 export class OpenRouterJevProvider implements JevProvider {
   readonly name: string;
   readonly model: string;
+  readonly cacheIdentity: string;
   constructor(
     private readonly apiKey: string,
     model = "~typesafe/jev-latest",
@@ -150,6 +160,7 @@ export class OpenRouterJevProvider implements JevProvider {
   ) {
     this.model = model;
     this.name = `openrouter:${model}`;
+    this.cacheIdentity = `openrouter:${normalizeEndpointCacheIdentity("https://openrouter.ai/api/alpha/decisions")}`;
   }
 
   async decide(request: JevRouteRequest): Promise<JevRawResponse> {
@@ -186,14 +197,25 @@ export class OpenRouterJevProvider implements JevProvider {
   }
 }
 
-/** Persistent local cache keyed by the exact provider input and candidate snapshot. */
+export interface CachedJevProviderOptions {
+  /** Optional explicit cache namespace to isolate custom providers or deployments. */
+  namespace?: string;
+}
+
+/** Persistent local cache keyed by the exact provider identity, input, and candidate snapshot. */
 export class CachedJevProvider implements JevProvider {
   readonly name: string;
+  readonly cacheIdentity: string;
+  private readonly namespace: string | null;
   constructor(
     private readonly inner: JevProvider,
     private readonly directory = ".jevrouter/.cache",
+    options?: CachedJevProviderOptions,
   ) {
     this.name = inner.name;
+    this.namespace = options?.namespace ?? null;
+    const baseIdentity = inner.cacheIdentity ?? inner.name;
+    this.cacheIdentity = this.namespace ? `${baseIdentity}#${this.namespace}` : baseIdentity;
   }
 
   get model(): string | undefined {
@@ -204,6 +226,8 @@ export class CachedJevProvider implements JevProvider {
     const effectiveModel = request.model ?? this.inner.model ?? null;
     const key = sha256({
       provider: this.inner.name,
+      provider_identity: this.cacheIdentity,
+      namespace: this.namespace,
       model: effectiveModel,
       state: request.state,
       candidates: request.candidates,

@@ -142,6 +142,8 @@ export interface JevRouteRequest {
 export interface JevProvider {
   readonly name: string;
   readonly model?: string;
+  /** Stable, non-secret backend identity used to isolate cached decisions across endpoints/backends. */
+  readonly cacheIdentity?: string;
   decide(request: JevRouteRequest): Promise<JevRawResponse>;
 }
 

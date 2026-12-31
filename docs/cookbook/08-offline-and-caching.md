@@ -17,7 +17,7 @@ Expected: `selected: search_web`. The demo provider is deterministic and token-o
 ## Cache control
 
 - **CLI**: calls the provider live every time (cache disabled). No surprise reuse.
-- **SDK**: caching is opt-in — `route(input, { cache: true })`. The cache key covers provider, state, candidates and questions; entries land in `.jevrouter/.cache/`. `JEV_ROUTER_CACHE=0` disables the cache even when opted in.
+- **SDK**: caching is opt-in — `route(input, { cache: true })`. The cache key covers provider identity (including normalized endpoint URL for `HttpJevProvider`, without credentials), optional cache namespace, effective model, state, candidates and questions; entries land in `.jevrouter/.cache/`. `JEV_ROUTER_CACHE=0` disables the cache even when opted in. Custom providers that share a `name` across distinct backends can either expose `cacheIdentity` or pass `{ namespace }` to `CachedJevProvider`.
 
 ## Receipts
 
